@@ -1,13 +1,14 @@
 import json
 import sys
-from pathlib import Path
 import tkinter as tk
-from tkinter import filedialog
 from collections.abc import Callable
 from dataclasses import asdict
-from slice_schems import MAX_SCHEMATIC, rom_entries
-from data_classes import *
+from pathlib import Path
+from tkinter import filedialog
+
 from cannon_calc import target_to_binary
+from data_classes import *
+from slice_schems import MAX_SCHEMATIC, rom_entries
 
 # ---- UI constants (layout & sizing) ----
 ENTRY_MIN_WIDTH = 5
@@ -45,24 +46,27 @@ WINDOWS_ICON_FILE = RESOURCE_DIR / "app.ico"
 APP_ICON_PNG = RESOURCE_DIR / "app.png"
 
 
-def only_int(proposed_value: str) -> bool:
+def int_only(proposed_value: str) -> bool:
     """Return True if the proposed entry value is a valid integer prefix.
 
     This allows:
+    - spaces
     - an empty string, so the user can clear the field while editing
     - a leading minus sign for negative integers
     - digits
     """
+    proposed_value = proposed_value.replace(" ", "")
     return proposed_value.lstrip("-") == "" or proposed_value.lstrip("-").isdigit()
 
 
-def only_valid_id_int(proposed_value: str) -> bool:
+def int_id_only(proposed_value: str) -> bool:
     """Return True if the proposed entry value is a valid integer prefix.
 
     This allows:
     - an empty string, so the user can clear the field while editing
     - digits
     """
+    proposed_value = proposed_value.replace(" ", "")
     return proposed_value == "" or (proposed_value.isdigit() and int(proposed_value) < MAX_SCHEMATIC)
 
 
@@ -77,7 +81,7 @@ def get_int(entry: tk.Entry, default: int = 0, *, allow_placeholder: bool = Fals
         return default
 
     try:
-        return int(entry.get())
+        return int(entry.get().replace(" ", ""))
     except ValueError:
         return default
 
@@ -188,6 +192,7 @@ def load_saved_state() -> SavedState | None:
             origin_y=int(data["origin_y"]),
             origin_z=int(data["origin_z"]),
             starting_id=int(data["starting_id"]),
+            cheap=bool(data.get("cheap", False)),
         )
     except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError):
         return None
@@ -330,6 +335,7 @@ def make_schematics(
     targets: list[SchematicTarget],
     existing_targets_count: int,
     output_path: str,
+    cheap: bool,
 ) -> list[TargetMessage]:
     """Create schematics and return per-target messages."""
     name = Path(output_path).stem
@@ -375,6 +381,7 @@ def make_schematics(
             name=name,
             starting_id=existing_targets_count + 1,
             encoded_targets=encoded_targets,
+            cheap=cheap,
         )
         schem.save(output_path)
 
@@ -385,13 +392,15 @@ def gather_gui_inputs(
     origin_entries: CoordinateEntries,
     starting_id_entry: tk.Entry,
     target_rows: list[TargetRow],
-) -> tuple[Coordinates, list[SchematicTarget], int]:
+    cheap_var: tk.BooleanVar,
+) -> tuple[Coordinates, list[SchematicTarget], int, bool]:
     """Read all current GUI values and convert them to plain data."""
     origin_x, origin_y, origin_z = format_coordinates(origin_entries, allow_placeholder=True)
     origin = Coordinates(x=origin_x, y=origin_y, z=origin_z)
     targets = collect_targets(target_rows)
     current_starting_id = get_int(starting_id_entry, allow_placeholder=True)
-    return origin, targets, current_starting_id
+    cheap = cheap_var.get()
+    return origin, targets, current_starting_id, cheap
 
 
 def reset_target_row_styles(target_rows: list[TargetRow]) -> None:
@@ -427,6 +436,7 @@ def update_saved_state(
     origin: Coordinates,
     current_starting_id: int,
     target_count: int,
+    cheap: bool,
 ) -> SavedState:
     """Persist the updated origin and starting ID and return the saved state."""
     new_starting_id = current_starting_id + target_count
@@ -435,6 +445,7 @@ def update_saved_state(
         origin_y=origin.y,
         origin_z=origin.z,
         starting_id=new_starting_id,
+        cheap=cheap,
     )
     save_state(state)
     return state
@@ -454,6 +465,7 @@ def apply_app_icon(root: tk.Tk) -> None:
         except tk.TclError:
             pass
 
+
 def main() -> None:
     """Create and run the GUI application."""
     root = tk.Tk()
@@ -465,8 +477,8 @@ def main() -> None:
 
     saved_state = load_saved_state()
 
-    vcmd: ValidatorCommand = (root.register(only_int), "%P")
-    id_vcmd: ValidatorCommand = (root.register(only_valid_id_int), "%P")
+    vcmd: ValidatorCommand = (root.register(int_only), "%P")
+    id_vcmd: ValidatorCommand = (root.register(int_id_only), "%P")
 
     # Keep the whole interface centered as the window grows.
     root.grid_rowconfigure(0, weight=1)
@@ -561,6 +573,12 @@ def main() -> None:
 
         resize_window_to_content()
 
+    make_targets_header_row(header_frame, add_target_row)
+    cheap_var = tk.BooleanVar(value=saved_state.cheap if saved_state is not None else False)
+
+    tk.Label(origin_content_frame, text="Cheap").pack(side="left", padx=(COLUMN_GAP_X, 0))
+    tk.Checkbutton(origin_content_frame, variable=cheap_var).pack(side="left")
+
     def on_make_schematic() -> None:
         """Choose an output file, run the generation, and update the GUI."""
         output_path = filedialog.asksaveasfilename(
@@ -572,10 +590,11 @@ def main() -> None:
         if not output_path:
             return
 
-        origin, targets, current_starting_id = gather_gui_inputs(
+        origin, targets, current_starting_id, cheap = gather_gui_inputs(
             origin_entries,
             starting_id,
             target_rows,
+            cheap_var
         )
 
         messages = make_schematics(
@@ -583,6 +602,7 @@ def main() -> None:
             targets=targets,
             existing_targets_count=current_starting_id,
             output_path=output_path,
+            cheap=cheap,
         )
 
         reset_target_row_styles(target_rows)
@@ -593,10 +613,8 @@ def main() -> None:
         resize_window_to_content()
 
         successful_count = sum(1 for m in messages if m.ok)
-        saved_state = update_saved_state(origin, current_starting_id, successful_count)
+        saved_state = update_saved_state(origin, current_starting_id, successful_count, cheap)
         set_entry_text(starting_id, str(saved_state.starting_id))
-
-    make_targets_header_row(header_frame, add_target_row)
 
     tk.Button(buttons_frame, text="Make schematic", command=on_make_schematic).pack(side="left", padx=(0, BUTTON_GAP_X))
     tk.Button(buttons_frame, text="Close", command=root.destroy).pack(side="left")

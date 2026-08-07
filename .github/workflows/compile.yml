@@ -32,15 +32,10 @@ jobs:
           pip install -r requirements.txt
           pip install pyinstaller
 
-      # --- Build pretty ---
-      - name: Build pretty
+      # --- Build ---
+      - name: Build
         run: |
           pyinstaller --noconfirm LazyAccCannonCalc.spec
-
-      # --- Build cheap variant ---
-      - name: Build cheap
-        run: |
-          pyinstaller --noconfirm LazyAccCannonCalc.spec -- --cheap
 
       # --- Debug: list outputs ---
       - name: List dist contents
