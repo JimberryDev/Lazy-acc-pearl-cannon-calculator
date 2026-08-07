@@ -1,12 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 import sys
-import argparse
-
-parser = argparse.ArgumentParser()
-parser.add_argument("--cheap", action="store_true")
-options = parser.parse_args()
-
 
 icon_stem = "img/app"
 icon_png = icon_stem + ".png"
@@ -23,23 +17,14 @@ elif sys.platform == "darwin":
 else:
     raise RuntimeError(f"Unsupported platform: {sys.platform}")
 
-if options.cheap:
-    name = 'LazyAccCannonCalc'
-    src = 'src_cheap' 
-    variant_name = 'pretty'
-else:
-    name = 'LazyAccCannonCalc'
-    src = 'src' 
-    variant_name = 'cheap'
-
-name = f"LazyAccCannonCalc_{platform_name}_{variant_name}"
+name = f"LazyAccCannonCalc_{platform_name}"
 
 
 a = Analysis(
     ['app/GUI.py'],
     pathex=[],
     binaries=[],
-    datas=[(src, 'src'), (icon, 'img'), (icon_png, 'img')],
+    datas=[('src', 'src'), ('src_cheap', 'src_cheap'), (icon, 'img'), (icon_png, 'img')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

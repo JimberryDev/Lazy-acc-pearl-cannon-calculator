@@ -1,5 +1,5 @@
-from dataclasses import dataclass
 import tkinter as tk
+from dataclasses import dataclass
 
 CoordinateEntries = tuple[tk.Entry, tk.Entry, tk.Entry]
 ValidatorCommand = tuple[str, str]
@@ -22,6 +22,7 @@ class SavedState:
     origin_y: int
     origin_z: int
     starting_id: int
+    cheap: bool
 
 
 @dataclass

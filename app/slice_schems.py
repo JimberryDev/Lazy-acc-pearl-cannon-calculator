@@ -1,27 +1,30 @@
 import os
 import sys
 from pathlib import Path
-from litemapy import Schematic, BlockState, Region
+
 from cannon_calc import target_to_binary
 from data_classes import EncodedTarget
-
+from litemapy import BlockState, Region, Schematic
 
 BASE_DIR = Path(__file__).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
 SRC_DIR = BASE_DIR / "src"
+SRC_CHEAP_DIR = BASE_DIR / "src_cheap"
 
 APP_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 OUT_FOLDER = APP_DIR / "out"
 
-DATA_SLICE = SRC_DIR / "Data slice.litematic"
-DECODER_SLICE = SRC_DIR / "Decoder slice.litematic"
-REPEATER = SRC_DIR / "Repeater.litematic"
+
+def DATA_SLICE(cheap: bool): return (SRC_CHEAP_DIR if cheap else SRC_DIR) / "Data slice.litematic"
+def DECODER_SLICE(cheap: bool): return (SRC_CHEAP_DIR if cheap else SRC_DIR) / "Decoder slice.litematic"
+def REPEATER(cheap: bool): return (SRC_CHEAP_DIR if cheap else SRC_DIR) / "Repeater.litematic"
+
 
 AUTHOR = "JimberryDev"
-# This is the latest id the memory can store. The actual amount of memory slots is different.
+# This is the latest id the memory can store. The actual amount of memory slots is different
 MAX_SCHEMATIC = 63
 
 
-def coords_to_data_region(cannon, target) -> Region:
+def coords_to_data_region(cannon, target, cheap: bool) -> Region:
     """Make a region with the observers and rails in place to add to memory some target.
 
     Args:
@@ -31,10 +34,10 @@ def coords_to_data_region(cannon, target) -> Region:
     Returns:
         Region: A region with the bits that encode the target tnt to get to target.
     """
-    return bits_to_region(*target_to_binary(cannon, target))
+    return bits_to_region(*target_to_binary(cannon, target), cheap)
 
 
-def bits_to_region(b_x: str, b_z: str) -> Region:
+def bits_to_region(b_x: str, b_z: str, cheap: bool) -> Region:
     """Make a region with the observers in place to encode the given bits.
 
     Args:
@@ -48,7 +51,7 @@ def bits_to_region(b_x: str, b_z: str) -> Region:
     b_x = b_x.replace(" ", "")
 
     # Load schematic
-    schem = Schematic.load(DATA_SLICE)
+    schem = Schematic.load(DATA_SLICE(cheap))
 
     # Assume first region
     region = normalize_region(next(iter(schem.regions.values())))
@@ -63,7 +66,7 @@ def bits_to_region(b_x: str, b_z: str) -> Region:
     return region
 
 
-def save_data_schem(name, cannon, target) -> Schematic:
+def save_data_schem(name, cannon, target, cheap: bool) -> Schematic:
     """Make and save a schematic encoding the data needed to get from cannon to target
 
     Args:
@@ -77,20 +80,20 @@ def save_data_schem(name, cannon, target) -> Schematic:
 
     # Make and save schematic
     os.makedirs(OUT_FOLDER, exist_ok=True)
-    region = coords_to_data_region(cannon, target)
+    region = coords_to_data_region(cannon, target, cheap)
     schem = region.as_schematic(name=name, author=AUTHOR)
     schem.save(f"{OUT_FOLDER}/{name}.litematic")
     return schem
 
 
-def make_decoder_slice_region(n: int) -> Region:
+def make_decoder_slice_region(n: int, cheap: bool) -> Region:
     if not (0 < n <= MAX_SCHEMATIC):
         raise ValueError(f"The index must lie between 0 and {MAX_SCHEMATIC+1}")
 
     b = format(n, "06b")
 
     # Load schematic
-    schem = Schematic.load(DECODER_SLICE)
+    schem = Schematic.load(DECODER_SLICE(cheap))
 
     # Assume first region
     region: Region = normalize_region(next(iter(schem.regions.values())))
@@ -125,7 +128,7 @@ def copy_region(region: Region, new_x, new_y, new_z) -> Region:
     return new_region
 
 
-def rom_slice_from_bits(id: int, b_x: str, b_z: str):
+def rom_slice_from_bits(id: int, b_x: str, b_z: str, cheap:bool):
     """Returns a region for a schematic that contains the slice decoding the id and the slice encoding the tnts.
 
     Args:
@@ -136,20 +139,20 @@ def rom_slice_from_bits(id: int, b_x: str, b_z: str):
     Returns:
         Region: The region with the blocks to decode the id and encode the tnt.
     """
-    decoder = make_decoder_slice_region(id)
-    data = bits_to_region(b_x, b_z)
+    decoder = make_decoder_slice_region(id, cheap)
+    data = bits_to_region(b_x, b_z, cheap)
 
     data = copy_region(
         data,
         decoder.width,
-        0,0
+        0, 0
     )
 
     slice = merge_regions([data, decoder])
     return slice
 
 
-def rom_slice(id: int, cannon: tuple[int, int, int], target: tuple[int, int, int]) -> Region:
+def rom_slice(id: int, cannon: tuple[int, int, int], target: tuple[int, int, int], cheap:bool) -> Region:
     """Returns a region for a schematic that contains the slice decoding the id and the slice encoding the tnts.
 
     Args:
@@ -162,10 +165,10 @@ def rom_slice(id: int, cannon: tuple[int, int, int], target: tuple[int, int, int
     """
 
     b_x, b_z = target_to_binary(cannon, target)
-    return rom_slice_from_bits(id, b_x, b_z)
+    return rom_slice_from_bits(id, b_x, b_z, cheap)
 
 
-def rom_entries(name: str, starting_id: int, encoded_targets: list[EncodedTarget]) -> Schematic:
+def rom_entries(name: str, starting_id: int, encoded_targets: list[EncodedTarget], cheap: bool) -> Schematic:
     """Create a schematic with everything you need to add targets to the lazy acc cannon.
     It includes slices for the decoder as well encoding the tnt. 
 
@@ -181,7 +184,7 @@ def rom_entries(name: str, starting_id: int, encoded_targets: list[EncodedTarget
         Schematic: A schematic with the decoder and encoder for your targets
     """
 
-    repeater_s = Schematic.load(REPEATER)
+    repeater_s = Schematic.load(REPEATER(cheap))
     repeater = normalize_region(next(iter(repeater_s.regions.values())))
 
     slices = {}
@@ -193,15 +196,15 @@ def rom_entries(name: str, starting_id: int, encoded_targets: list[EncodedTarget
             cur_z += 1
 
         if (id % 16 == 0):
-            id += 1 # Skip multiples of 16 because of an interface limitation
+            id += 1  # Skip multiples of 16 because of an interface limitation
 
-        slice = rom_slice_from_bits(id, t.x_bits, t.z_bits)
+        slice = rom_slice_from_bits(id, t.x_bits, t.z_bits, cheap)
         slice = copy_region(slice, slice.x, slice.y, cur_z)
 
         target_name = t.name or str(id)
 
         # How many regions are already present in slices with the name target_name
-        existing_same_name = sum(1 for k in slices.keys() if k.startswith(t.name))
+        existing_same_name = sum(1 for k in slices if k.startswith(t.name))
         if existing_same_name == 0:
             slices[target_name] = slice
         else:
@@ -301,7 +304,7 @@ def normalize_region(region: Region) -> Region:
     min_y, max_y = region.min_y(), region.max_y()   # type: ignore
     min_z, max_z = region.min_z(), region.max_z()   # type: ignore
 
-    width  = max_x - min_x + 1
+    width = max_x - min_x + 1
     height = max_y - min_y + 1
     length = max_z - min_z + 1
 
@@ -326,18 +329,19 @@ def normalize_region(region: Region) -> Region:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 8:
+    if len(sys.argv) == 9:
         canon_x, canon_y, canon_z, target_x, target_y, target_z = map(int, sys.argv[1:7])
         name = sys.argv[7]
+        cheap = bool(sys.argv[8])
 
-        rom_slice(1, (canon_x, canon_y, canon_z), (target_x, target_y, target_z))
+        rom_slice(1, (canon_x, canon_y, canon_z), (target_x, target_y, target_z), cheap)
 
-        save_data_schem(name, (canon_x, canon_y, canon_z), (target_x, target_y, target_z))
+        save_data_schem(name, (canon_x, canon_y, canon_z), (target_x, target_y, target_z), cheap)
 
     else:
         print(
-            "Expected 3 arguments: the coords for the cannon origin "
-            "(where you placed the schematic), the coords for the target and the name of the output schematic.\n"
-            "Usage: python script.py x0 y0 z0 xt yt zt name\n"
-            "Example: python script.py 0 137 0 10 128 -5 'witch farm'\n"
+            "Expected 4 arguments: the coords for the cannon origin"
+            "(where you placed the schematic), the coords for the target, the name of the output schematic and whether it should use the cheap variant.\n"
+            "Usage: python script.py x0 y0 z0 xt yt zt name cheap\n"
+            "Example: python script.py 0 137 0 10 128 -5 'witch farm' True\n"
         )
