@@ -37,14 +37,36 @@ jobs:
         run: |
           pyinstaller --noconfirm LazyAccCannonCalc.spec
 
-      # --- Debug: list outputs ---
-      - name: List dist contents
+      - name: Package and check the macOS app
+        if: runner.os == 'macOS'
         shell: bash
         run: |
-          ls -R dist
+          # Keep the app folder and its permissions together
+          app=LazyAccCannonCalc_macos.app
+          ditto -c -k --sequesterRsrc --keepParent "dist/$app" "dist/$app.zip"
 
-      # --- Upload artifacts ---
-      - name: Upload artifacts
+          # Check that Finder can launch the extracted executable
+          ditto -x -k "dist/$app.zip" "$RUNNER_TEMP/check"
+          bundle="$RUNNER_TEMP/check/$app/Contents"
+          test -x "$bundle/MacOS/LazyAccCannonCalc_macos"
+
+          # Compare both template sets with the originals
+          for folder in src src_cheap; do
+            for file in "$folder"/*.litematic; do
+              cmp "$file" "$bundle/Resources/$file"
+            done
+          done
+
+      - name: Upload macOS app
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v6
+        with:
+          name: LazyAccCannonCalc-${{ matrix.os }}
+          path: dist/LazyAccCannonCalc_macos.app.zip
+          if-no-files-found: error
+
+      - name: Upload Windows or Linux executable
+        if: runner.os != 'macOS'
         uses: actions/upload-artifact@v6
         with:
           name: LazyAccCannonCalc-${{ matrix.os }}

@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 import tkinter as tk
 from collections.abc import Callable
@@ -36,7 +37,16 @@ WINDOW_TITLE = "Lazy Acceleration Calculator By JimberryDev"
 
 def get_app_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent
+        executable = Path(sys.executable).resolve()
+        if sys.platform == "darwin":
+            # Go up from MyApp.app/Contents/MacOS/executable to the folder beside the app
+            app_folder = executable.parents[3]
+            if os.access(app_folder, os.W_OK):
+                return app_folder
+
+            # Use Application Support when the app folder is read-only
+            return Path.home() / "Library" / "Application Support" / "LazyAccCannonCalc"
+        return executable.parent
     return Path(__file__).resolve().parent
 
 
@@ -200,6 +210,8 @@ def load_saved_state() -> SavedState | None:
 
 def save_state(state: SavedState) -> None:
     """Save the GUI state to disk as JSON."""
+    # Create the settings folder on first save
+    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
     SETTINGS_FILE.write_text(json.dumps(asdict(state), indent=2), encoding="utf-8")
 
 
