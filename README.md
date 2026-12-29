@@ -44,13 +44,25 @@ Watch how to use the cannon and tool here:
 
 ## Installation
 
-### Option 1 — Download executable (recommended)
+### Option 1 — Download the calculator (recommended)
 
 Download the latest release from:
 
 - [Releases](https://github.com/JimberryDev/Lazy-acc-pearl-cannon-calculator/releases)
 
-Then run `LazyAccCannonCalc.exe`
+- **Windows** — Run `LazyAccCannonCalc_win.exe`.
+- **Linux** — Run `LazyAccCannonCalc_linux`.
+- **macOS** — Download `LazyAccCannonCalc_macos.app.zip`. Double-click the ZIP in Finder to extract it, then double-click the app.
+
+#### First launch on macOS
+
+The app is distributed without Apple Developer ID signing or notarization. If macOS blocks it because it can't verify the developer, follow these steps after trying to open it once.
+
+1. Open **System Settings → Privacy & Security**.
+2. Scroll down to the message about LazyAccCannonCalc and click **Open Anyway**.
+3. Confirm that you want to open the app and authenticate if prompted.
+
+After that, you can open the app normally from Finder. See [Apple's instructions](https://support.apple.com/en-us/102445) for details.
 
 ---
 
@@ -125,6 +137,7 @@ GUI feedback:
 The app stores a JSON file with:
 - last origin
 - last starting ID
+- Cheap checkbox setting
 
 File name:
 
@@ -134,9 +147,10 @@ lazy_acc_cannon_gui_state.json
 
 Location:
 - Source run: next to Python files
-- Packaged exe: next to the executable
+- Windows and Linux builds: next to the executable
+- macOS app: next to the `.app` in Finder. If that folder is read-only, look in `~/Library/Application Support/LazyAccCannonCalc/`.
 
-You can delete this file without repercussions, but it won't remember the cannon's schematic origin.
+You can delete `lazy_acc_cannon_gui_state.json` when you delete the calculator. If you run the calculator again, it will start with the default settings.
 
 ---
 
